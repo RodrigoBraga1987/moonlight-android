@@ -119,6 +119,8 @@ android {
             //
             // TL;DR: Leave the following line alone!
             applicationIdSuffix ".unofficial"
+            // Personal build: sign with the debug key so the APK can be sideloaded
+            signingConfig signingConfigs.debug
             resValue "string", "app_label", "Moonlight"
             resValue "string", "app_label_root", "Moonlight (Root)"
 

@@ -1,0 +1,34 @@
+name: Build Moonlight (DualSense HTV)
+
+on:
+  push:
+    branches: [ dualsense-htv ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install NDK
+        run: sdkmanager --install "ndk;29.0.14206865"
+
+      - name: Build APK (nonRoot release, debug-signed)
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleNonRootRelease
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moonlight-dualsense-apk
+          path: app/build/outputs/apk/nonRoot/release/*.apk

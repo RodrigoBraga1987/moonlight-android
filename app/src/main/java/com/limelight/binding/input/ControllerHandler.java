@@ -909,6 +909,44 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             }
         }
 
+        // DualSense on Android TV boxes whose kernel lacks hid-playstation (Android 11 and older
+        // kernels): the controller falls back to the generic HID driver and reports buttons in the
+        // same raw order as the old DualShock 4 driver (A, B, C, X, Y, Z, L1, R1...). The detection
+        // above may miss it (e.g. odd vendor ID over Bluetooth), so force the non-standard mapping.
+        if (!context.isNonStandardDualShock4 && devName != null &&
+                (devName.contains("DualSense") ||
+                        (dev.getVendorId() == 0x054c && (dev.getProductId() == 0x0ce6 || dev.getProductId() == 0x0df2))) &&
+                dev.hasKeys(KeyEvent.KEYCODE_BUTTON_C)[0]) {
+            LimeLog.info("Detected DualSense with generic HID mapping");
+            context.isNonStandardDualShock4 = true;
+            context.usesLinuxGamepadStandardFaceButtons = false;
+            context.hasSelect = true;
+            context.hasMode = true;
+
+            InputDevice.MotionRange dsRx = getMotionRangeForJoystickAxis(dev, MotionEvent.AXIS_RX);
+            InputDevice.MotionRange dsRy = getMotionRangeForJoystickAxis(dev, MotionEvent.AXIS_RY);
+            InputDevice.MotionRange dsZ = getMotionRangeForJoystickAxis(dev, MotionEvent.AXIS_Z);
+            InputDevice.MotionRange dsRz = getMotionRangeForJoystickAxis(dev, MotionEvent.AXIS_RZ);
+
+            // Generic HID layout: right stick on Z/RZ, analog triggers on RX/RY
+            if (dsZ != null && dsRz != null) {
+                context.rightStickXAxis = MotionEvent.AXIS_Z;
+                context.rightStickYAxis = MotionEvent.AXIS_RZ;
+            }
+            if (dsRx != null && dsRy != null) {
+                context.leftTriggerAxis = MotionEvent.AXIS_RX;
+                context.rightTriggerAxis = MotionEvent.AXIS_RY;
+                context.triggersIdleNegative = true;
+                context.dualSenseDigitalTriggers = false;
+            }
+            else {
+                // No analog trigger axes exposed, fall back to the digital L2/R2 buttons
+                context.leftTriggerAxis = -1;
+                context.rightTriggerAxis = -1;
+                context.dualSenseDigitalTriggers = true;
+            }
+        }
+
         // Some devices have "hats" for d-pads
         InputDevice.MotionRange hatXRange = getMotionRangeForJoystickAxis(dev, MotionEvent.AXIS_HAT_X);
         InputDevice.MotionRange hatYRange = getMotionRangeForJoystickAxis(dev, MotionEvent.AXIS_HAT_Y);
@@ -1418,13 +1456,11 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                     return KeyEvent.KEYCODE_BUTTON_L1;
                 case 309:
                     return KeyEvent.KEYCODE_BUTTON_R1;
-                /*
-                **** Using analog triggers instead ****
+                // Analog triggers are used instead, unless the device has no trigger axes
                 case 310:
-                    return KeyEvent.KEYCODE_BUTTON_L2;
+                    return context.dualSenseDigitalTriggers ? KeyEvent.KEYCODE_BUTTON_L2 : REMAP_CONSUME;
                 case 311:
-                    return KeyEvent.KEYCODE_BUTTON_R2;
-                */
+                    return context.dualSenseDigitalTriggers ? KeyEvent.KEYCODE_BUTTON_R2 : REMAP_CONSUME;
                 case 312:
                     return KeyEvent.KEYCODE_BUTTON_SELECT;
                 case 313:
@@ -1435,6 +1471,9 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                     return KeyEvent.KEYCODE_BUTTON_THUMBR;
                 case 316:
                     return KeyEvent.KEYCODE_BUTTON_MODE;
+                case 317:
+                    // Touchpad click
+                    return KeyEvent.KEYCODE_BUTTON_1;
                 default:
                     return REMAP_CONSUME;
             }
@@ -2977,6 +3016,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         InputDevice.MotionRange touchpadPressureRange;
 
         public boolean isNonStandardDualShock4;
+        public boolean dualSenseDigitalTriggers;
         public boolean usesLinuxGamepadStandardFaceButtons;
         public boolean isNonStandardXboxBtController;
         public boolean isServal;
